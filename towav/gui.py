@@ -15,7 +15,6 @@ try:
         QCheckBox,
         QComboBox,
         QFileDialog,
-        QFormLayout,
         QHBoxLayout,
         QLabel,
         QLineEdit,
@@ -24,6 +23,7 @@ try:
         QPushButton,
         QSizePolicy,
         QStatusBar,
+        QToolButton,
         QVBoxLayout,
         QWidget,
     )
@@ -35,6 +35,128 @@ except ImportError as exc:  # pragma: no cover - exercised by users without PySi
 from .converter import default_output_path, export_segment
 from .edit_state import EditState
 from .media import MediaToolError, make_preview_file, probe_duration, read_waveform, require_tool
+
+
+ASSET_DIR = Path(__file__).resolve().parent / "assets"
+
+
+APP_STYLESHEET = """
+QMainWindow {
+    background: #14171c;
+}
+QWidget#root {
+    background: #14171c;
+    color: #e7ebf2;
+}
+QWidget#header, QWidget#transportBar, QWidget#exportPanel {
+    background: #1c2028;
+    border: 1px solid #303642;
+    border-radius: 8px;
+}
+QLabel#titleLabel {
+    color: #f5f7fb;
+    font-size: 15px;
+    font-weight: 700;
+}
+QLabel#fileLabel, QLabel#rangeLabel, QLabel#currentLabel {
+    color: #aab2c0;
+    font-size: 12px;
+}
+QLabel#fileLabel {
+    color: #9fa8b7;
+    font-size: 12px;
+    font-weight: 400;
+}
+QLabel#sectionLabel {
+    color: #d9dee8;
+    font-weight: 600;
+}
+QLabel#fieldLabel {
+    color: #b8c0cc;
+    font-size: 12px;
+}
+QLabel {
+    color: #dfe4ee;
+}
+QPushButton, QToolButton {
+    background: #252b35;
+    border: 1px solid #3a4250;
+    border-radius: 6px;
+    color: #eef2f8;
+    min-height: 24px;
+    padding: 4px 9px;
+}
+QPushButton:hover, QToolButton:hover {
+    background: #303744;
+    border-color: #4b5667;
+}
+QPushButton:pressed, QToolButton:pressed {
+    background: #1f2530;
+}
+QPushButton:disabled, QToolButton:disabled {
+    color: #697281;
+    background: #1b1f27;
+    border-color: #2a303a;
+}
+QToolButton#transportButton {
+    min-width: 32px;
+    max-width: 32px;
+    min-height: 28px;
+    padding: 0;
+    font-size: 14px;
+    font-weight: 700;
+}
+QPushButton#primaryButton {
+    background: #1f6f9f;
+    border-color: #2b8ec8;
+}
+QPushButton#primaryButton:hover {
+    background: #257fb5;
+}
+QLineEdit, QComboBox {
+    background: #101319;
+    border: 1px solid #343b48;
+    border-radius: 6px;
+    color: #eef2f8;
+    min-height: 26px;
+    padding: 3px 8px;
+}
+QComboBox {
+    padding-right: 24px;
+}
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 22px;
+    border-left: 1px solid #343b48;
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+}
+QComboBox::down-arrow {
+    image: url(__CHEVRON_DOWN__);
+    width: 12px;
+    height: 12px;
+}
+QCheckBox {
+    color: #cbd2dd;
+    font-size: 12px;
+}
+QCheckBox::indicator {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid #3a4250;
+    background: #101319;
+}
+QCheckBox::indicator:checked {
+    background: #59c3ff;
+    border-color: #59c3ff;
+}
+QStatusBar {
+    background: #14171c;
+    color: #9fa8b7;
+}
+"""
 
 
 def format_time(seconds: float) -> str:
@@ -90,6 +212,7 @@ class WaveformWidget(QWidget):
     selectionChanged = Signal(float, float)
     playheadSeeked = Signal(float)
     openRequested = Signal()
+    HANDLE_HIT_WIDTH = 18.0
 
     def __init__(self) -> None:
         super().__init__()
@@ -144,7 +267,7 @@ class WaveformWidget(QWidget):
 
         if not self.waveform or self.duration <= 0:
             painter.setPen(QColor("#a8adb8"))
-            painter.drawText(rect, Qt.AlignCenter, "Open an audio file to view its waveform")
+            painter.drawText(rect, Qt.AlignCenter, "Click to open an audio or MOV file")
             return
 
         visible_start_ratio = self.view_start / self.duration if self.duration > 0 else 0.0
@@ -202,13 +325,13 @@ class WaveformWidget(QWidget):
         x = event.position().x()
         y = event.position().y()
         rect = self._waveform_rect()
-        if not self._point_in_waveform(x, y, rect):
+        if not self._point_in_waveform_or_handle(x, y, rect):
             return
         start_x = self._time_to_x(self.selection_start, rect)
         end_x = self._time_to_x(self.selection_end, rect)
-        if abs(x - start_x) <= 8:
+        if abs(x - start_x) <= self.HANDLE_HIT_WIDTH:
             self._dragging = "start"
-        elif abs(x - end_x) <= 8:
+        elif abs(x - end_x) <= self.HANDLE_HIT_WIDTH:
             self._dragging = "end"
         else:
             self._dragging = "playhead"
@@ -278,6 +401,15 @@ class WaveformWidget(QWidget):
     def _point_in_waveform(self, x: float, y: float, rect) -> bool:
         return rect.left() <= x <= rect.right() and rect.top() <= y <= rect.bottom()
 
+    def _point_in_waveform_or_handle(self, x: float, y: float, rect) -> bool:
+        if self._point_in_waveform(x, y, rect):
+            return True
+        if not rect.top() <= y <= rect.bottom():
+            return False
+        start_x = self._time_to_x(self.selection_start, rect)
+        end_x = self._time_to_x(self.selection_end, rect)
+        return abs(x - start_x) <= self.HANDLE_HIT_WIDTH or abs(x - end_x) <= self.HANDLE_HIT_WIDTH
+
     def _waveform_rect(self) -> QRectF:
         return QRectF(self.rect()).adjusted(16, 16, -16, -28)
 
@@ -301,7 +433,11 @@ class WaveformWidget(QWidget):
         start_x = self._time_to_x(self.selection_start, rect)
         end_x = self._time_to_x(self.selection_end, rect)
         playhead_x = self._time_to_x(self.playhead_position, rect) if self.playhead_position is not None else None
-        if abs(x - start_x) <= 8 or abs(x - end_x) <= 8 or (playhead_x is not None and abs(x - playhead_x) <= 8):
+        if (
+            abs(x - start_x) <= self.HANDLE_HIT_WIDTH
+            or abs(x - end_x) <= self.HANDLE_HIT_WIDTH
+            or (playhead_x is not None and abs(x - playhead_x) <= self.HANDLE_HIT_WIDTH)
+        ):
             self.setCursor(Qt.SizeHorCursor)
         else:
             self.unsetCursor()
@@ -337,6 +473,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("ToWav")
         self.resize(920, 560)
+        self.setStyleSheet(self.app_stylesheet())
         self.state: EditState | None = None
         self.waveform_worker: WaveformWorker | None = None
         self.preview_worker: PreviewWorker | None = None
@@ -357,60 +494,109 @@ class MainWindow(QMainWindow):
         self.waveform.playheadSeeked.connect(self.on_playhead_seeked)
         self.waveform.openRequested.connect(self.open_audio)
 
+        self.title_label = QLabel("ToWav")
+        self.title_label.setObjectName("titleLabel")
         self.file_label = QLabel("No file selected")
+        self.file_label.setObjectName("fileLabel")
         self.range_label = QLabel("Selection: --")
+        self.range_label.setObjectName("rangeLabel")
         self.current_label = QLabel("Current result: --")
+        self.current_label.setObjectName("currentLabel")
 
         self.open_button = QPushButton("Open Audio")
         self.open_button.clicked.connect(self.open_audio)
-        self.play_button = QPushButton()
-        self.play_button.setIcon(self.style().standardIcon(self.style().StandardPixmap.SP_MediaPlay))
+        self.play_button = QToolButton()
+        self.play_button.setObjectName("transportButton")
+        self.play_button.setText("▶")
         self.play_button.setToolTip("Play selection")
         self.play_button.clicked.connect(self.toggle_playback)
-        self.stop_button = QPushButton()
-        self.stop_button.setIcon(self.style().standardIcon(self.style().StandardPixmap.SP_MediaStop))
+        self.stop_button = QToolButton()
+        self.stop_button.setObjectName("transportButton")
+        self.stop_button.setText("■")
         self.stop_button.setToolTip("Stop playback")
         self.stop_button.clicked.connect(lambda: self.stop_playback())
         self.trim_button = QPushButton("Apply Trim")
         self.trim_button.clicked.connect(self.apply_trim)
-        self.undo_button = QPushButton("Undo")
+        self.undo_button = QToolButton()
+        self.undo_button.setObjectName("transportButton")
+        self.undo_button.setText("↶")
+        self.undo_button.setToolTip("Undo trim")
         self.undo_button.clicked.connect(self.undo_trim)
         self.save_button = QPushButton("Save As")
+        self.save_button.setObjectName("primaryButton")
         self.save_button.clicked.connect(self.save_audio)
         self.exit_button = QPushButton("Quit")
+        self.exit_button.setToolTip("Quit")
         self.exit_button.clicked.connect(self.close)
 
         self.format_combo = QComboBox()
         self.format_combo.addItems(["wav", "m4a"])
+        self.format_combo.setFixedWidth(112)
         self.name_input = QLineEdit()
+        self.name_input.setMinimumWidth(220)
         self.overwrite_check = QCheckBox("Overwrite")
 
-        form = QFormLayout()
-        form.addRow("Output format", self.format_combo)
-        form.addRow("Output name", self.name_input)
-        form.addRow("", self.overwrite_check)
+        export_label = QLabel("Export")
+        export_label.setObjectName("sectionLabel")
+        format_field_label = QLabel("Format")
+        format_field_label.setObjectName("fieldLabel")
+        name_field_label = QLabel("Name")
+        name_field_label.setObjectName("fieldLabel")
 
-        buttons = QHBoxLayout()
+        header = QWidget()
+        header.setObjectName("header")
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(12, 7, 12, 7)
+        header_layout.setSpacing(10)
+        header_text = QVBoxLayout()
+        header_text.setContentsMargins(0, 0, 0, 0)
+        header_text.setSpacing(2)
+        header_text.addWidget(self.title_label)
+        header_text.addWidget(self.file_label)
+        header_layout.addLayout(header_text, 1)
+        header_layout.addWidget(self.open_button)
+
+        transport = QWidget()
+        transport.setObjectName("transportBar")
+        transport_layout = QHBoxLayout(transport)
+        transport_layout.setContentsMargins(10, 7, 10, 7)
+        transport_layout.setSpacing(8)
         for button in [
-            self.open_button,
             self.play_button,
             self.stop_button,
-            self.trim_button,
             self.undo_button,
-            self.save_button,
-            self.exit_button,
+            self.trim_button,
         ]:
-            buttons.addWidget(button)
-        buttons.addStretch()
+            transport_layout.addWidget(button)
+        transport_layout.addStretch()
+        transport_layout.addWidget(self.range_label)
+
+        export_panel = QWidget()
+        export_panel.setObjectName("exportPanel")
+        export_layout = QHBoxLayout(export_panel)
+        export_layout.setContentsMargins(12, 7, 12, 7)
+        export_layout.setSpacing(10)
+        export_layout.addWidget(export_label)
+        export_layout.addSpacing(4)
+        export_layout.addWidget(format_field_label)
+        export_layout.addWidget(self.format_combo)
+        export_layout.addWidget(name_field_label)
+        export_layout.addWidget(self.name_input, 1)
+        export_layout.addWidget(self.overwrite_check)
+        export_layout.addSpacing(4)
+        export_layout.addWidget(self.save_button)
+        export_layout.addWidget(self.exit_button)
 
         root = QVBoxLayout()
-        root.addWidget(self.file_label)
+        root.setContentsMargins(14, 14, 14, 10)
+        root.setSpacing(10)
+        root.addWidget(header)
         root.addWidget(self.waveform, 1)
-        root.addWidget(self.range_label)
+        root.addWidget(transport)
         root.addWidget(self.current_label)
-        root.addLayout(form)
-        root.addLayout(buttons)
+        root.addWidget(export_panel)
         container = QWidget()
+        container.setObjectName("root")
         container.setLayout(root)
         self.setCentralWidget(container)
         self.setStatusBar(QStatusBar())
@@ -421,6 +607,10 @@ class MainWindow(QMainWindow):
         self._install_shortcuts()
 
         self._set_enabled(False)
+
+    def app_stylesheet(self) -> str:
+        chevron = (ASSET_DIR / "chevron-down.svg").as_posix()
+        return APP_STYLESHEET.replace("__CHEVRON_DOWN__", chevron)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
         self.stop_playback()
@@ -447,7 +637,8 @@ class MainWindow(QMainWindow):
         self._cancel_preview_generation()
         self.state = EditState.from_source(path, duration)
         self.set_last_folder(Path(path).parent)
-        self.file_label.setText(str(path))
+        self.title_label.setText(Path(path).name)
+        self.file_label.setText(str(Path(path).parent))
         self.name_input.setText(Path(path).stem)
         self._set_enabled(True)
         self.load_waveform()
@@ -484,7 +675,7 @@ class MainWindow(QMainWindow):
             self.show_error("Waveform failed", message)
 
     def on_selection_changed(self, start: float, end: float) -> None:
-        self.range_label.setText(f"Selection: {format_time(start)} - {format_time(end)} ({format_time(end - start)})")
+        self.range_label.setText(f"Length: {format_time(end - start)}")
 
     def on_playhead_seeked(self, position: float) -> None:
         del position
@@ -741,13 +932,13 @@ class MainWindow(QMainWindow):
 
     def _set_playing_ui(self, playing: bool) -> None:
         if playing:
-            self.play_button.setIcon(self.style().standardIcon(self.style().StandardPixmap.SP_MediaPause))
+            self.play_button.setText("Ⅱ")
             self.play_button.setToolTip("Pause playback")
             self.play_button.setEnabled(True)
             if not self.playback_timer.isActive():
                 self.playback_timer.start()
         else:
-            self.play_button.setIcon(self.style().standardIcon(self.style().StandardPixmap.SP_MediaPlay))
+            self.play_button.setText("▶")
             self.play_button.setToolTip("Play selection")
             self.playback_timer.stop()
 
