@@ -1,17 +1,29 @@
 # ToWav
 
-Single-file audio trim and conversion GUI for WAV and M4A, backed by `ffmpeg`. Audio tracks from MOV files are supported as inputs.
+ToWav is a small single-file audio trim and conversion app backed by `ffmpeg`.
+It can open common audio files and audio tracks from MOV files, preview the waveform, trim the selected range, and export the result as WAV or M4A.
 
-## Setup
+## Requirements
 
-Install `ffmpeg` and Python dependencies:
+- Python 3.10 or newer
+- `ffmpeg` and `ffprobe`
+- Python dependencies from `requirements.txt`
+
+On macOS, the easiest way to install `ffmpeg` is Homebrew:
 
 ```sh
 brew install ffmpeg
+```
+
+On Windows, install `ffmpeg` separately and add it to `PATH`, or bundle `ffmpeg.exe` and `ffprobe.exe` when building the portable app.
+
+Install the Python dependencies:
+
+```sh
 python3 -m pip install -r requirements.txt
 ```
 
-## GUI
+## Run the GUI
 
 ```sh
 python3 -m towav.gui
@@ -19,20 +31,22 @@ python3 -m towav.gui
 
 Open one audio or MOV file, drag the left and right trim handles on the waveform, preview the selected region, apply trims, undo with `Ctrl+Z`, and export to WAV or M4A.
 
-## macOS App
+## macOS App Wrapper
 
-This repo includes a lightweight `ToWav.app` wrapper for local use. After installing the setup requirements above, link it into Applications so Spotlight can find it:
+This repo includes a lightweight source-tree `ToWav.app` wrapper for local use. It is not a signed release build; it launches the project with a local Python environment that has PySide6 installed.
+
+After installing the requirements, link the wrapper into Applications so Spotlight can find it:
 
 ```sh
 ln -sfn "$PWD/ToWav.app" "$HOME/Applications/ToWav.app"
 open "$HOME/Applications/ToWav.app"
 ```
 
-The wrapper launches the project with your local Python and expects `ffmpeg` / `ffprobe` to be available from Homebrew or `PATH`.
+The wrapper expects `ffmpeg` / `ffprobe` to be available from Homebrew or `PATH`.
 
 ## Windows Portable EXE
 
-Build on Windows with:
+Build on Windows from the repository root:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/build_windows.ps1
@@ -44,16 +58,6 @@ If you want ffmpeg bundled, place `ffmpeg.exe`, `ffprobe.exe`, and optionally `f
 
 `vendor\ffmpeg` is intentionally ignored by git so release builds do not accidentally commit large ffmpeg binaries.
 
-## Publishing to GitHub
-
-After creating an empty GitHub repository:
-
-```sh
-git remote add origin git@github.com:<your-user>/<your-repo>.git
-git branch -M main
-git push -u origin main
-```
-
 ## CLI
 
 ```sh
@@ -61,3 +65,13 @@ python3 -m towav.cli input.mp3 --format wav --start 0:10 --end 0:42
 python3 -m towav.cli one.mp3 two.m4a --format m4a
 python3 -m towav.cli clip.mov --format wav
 ```
+
+## Tests
+
+```sh
+python3 -m unittest discover -s tests
+```
+
+## License
+
+MIT

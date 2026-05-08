@@ -4,12 +4,14 @@ set -u
 
 APP_BUNDLE="$(cd "$(dirname "$0")/../.." && pwd -P)"
 APP_ROOT="$(cd "$APP_BUNDLE/.." && pwd -P)"
-export PATH="/Users/blim/.pyenv/versions/3.12.13/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="$HOME/.pyenv/shims:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 PYTHON_CANDIDATES=(
-  "/Users/blim/.pyenv/versions/3.12.13/bin/python3"
   "/opt/homebrew/bin/python3"
+  "/usr/local/bin/python3"
   "/usr/bin/python3"
+  "$HOME/.pyenv/shims/python3"
+  "$HOME/.pyenv/versions/"*/bin/python3(N)
 )
 
 if command -v python3 >/dev/null 2>&1; then
