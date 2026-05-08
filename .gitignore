@@ -1,0 +1,40 @@
+# macOS / editor noise
+.DS_Store
+.AppleDouble
+.LSOverride
+*~
+.idea/
+.vscode/
+
+# Python caches and environments
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build outputs
+build/
+dist/
+*.egg-info/
+*.spec
+*.log
+*.tmp
+
+# Portable release artifacts
+*.zip
+*.tar.gz
+*.exe
+*.msi
+*.dmg
+
+# Optional local ffmpeg bundles can be large platform binaries.
+vendor/ffmpeg/

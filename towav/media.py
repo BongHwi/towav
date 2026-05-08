@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import array
 import json
+import sys
 import shutil
 import subprocess
 from pathlib import Path
@@ -16,10 +17,36 @@ class MediaToolError(RuntimeError):
 
 
 def require_tool(name: str) -> str:
+    bundled = find_bundled_tool(name)
+    if bundled:
+        return str(bundled)
     path = shutil.which(name)
     if not path:
         raise MediaToolError(f"{name} was not found. Install ffmpeg and make sure it is on PATH.")
     return path
+
+
+def find_bundled_tool(name: str) -> Path | None:
+    executable = f"{name}.exe" if sys.platform == "win32" else name
+    bases = [
+        Path(getattr(sys, "_MEIPASS", "")),
+        Path(sys.executable).resolve().parent,
+        Path.cwd(),
+    ]
+    relative_dirs = [
+        Path("."),
+        Path("ffmpeg"),
+        Path("ffmpeg") / "bin",
+        Path("vendor") / "ffmpeg" / "bin",
+    ]
+    for base in bases:
+        if not str(base):
+            continue
+        for relative in relative_dirs:
+            candidate = base / relative / executable
+            if candidate.exists() and candidate.is_file():
+                return candidate
+    return None
 
 
 def probe_duration(input_path: str | Path) -> float:
