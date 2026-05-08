@@ -1,0 +1,44 @@
+#!/bin/zsh
+
+set -u
+
+APP_BUNDLE="$(cd "$(dirname "$0")/../.." && pwd -P)"
+APP_ROOT="$(cd "$APP_BUNDLE/.." && pwd -P)"
+export PATH="/Users/blim/.pyenv/versions/3.12.13/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+PYTHON_CANDIDATES=(
+  "/Users/blim/.pyenv/versions/3.12.13/bin/python3"
+  "/opt/homebrew/bin/python3"
+  "/usr/bin/python3"
+)
+
+if command -v python3 >/dev/null 2>&1; then
+  PYTHON_CANDIDATES+=("$(command -v python3)")
+fi
+
+PYTHON_BIN=""
+for candidate in "${PYTHON_CANDIDATES[@]}"; do
+  if [[ -x "$candidate" ]] && /usr/bin/arch -arm64 "$candidate" - <<'PY' >/dev/null 2>&1
+import platform
+if platform.machine() != "arm64":
+    raise SystemExit(1)
+import PySide6
+PY
+  then
+    PYTHON_BIN="$candidate"
+    break
+  fi
+done
+
+if [[ -z "$PYTHON_BIN" ]]; then
+  osascript -e 'display dialog "PySide6를 찾을 수 없습니다. 터미널에서 ToWav 폴더로 이동한 뒤 python3 -m pip install -r requirements.txt 를 실행해 주세요." buttons {"OK"} default button "OK" with title "ToWav"'
+  exit 1
+fi
+
+if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+  osascript -e 'display dialog "ffmpeg/ffprobe를 찾을 수 없습니다. Homebrew를 사용한다면 brew install ffmpeg 를 실행해 주세요." buttons {"OK"} default button "OK" with title "ToWav"'
+  exit 1
+fi
+
+cd "$APP_ROOT"
+exec /usr/bin/arch -arm64 "$PYTHON_BIN" -m towav.gui
